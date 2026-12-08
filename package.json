@@ -1,0 +1,15 @@
+{
+  "name": "openai-workers-ai",
+  "version": "1.0.0",
+  "description": "OpenAI-compatible Cloudflare Workers AI Gateway (Chat, Vision, Reasoning, Embeddings, Image Gen, Audio, Decision) with Telegram Rich API Monitor (Tehran Time)",
+  "main": "src/index.js",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "tail": "wrangler tail"
+  },
+  "devDependencies": {
+    "wrangler": "^3.90.0"
+  }
+}

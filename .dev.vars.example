@@ -1,0 +1,5 @@
+API_KEY=your-secret-api-key
+TG_BOT_TOKEN=your-telegram-bot-token
+TG_WEBHOOK_SECRET=random-webhook-secret
+CF_ACCOUNT_ID=your-cloudflare-account-id
+CF_API_TOKEN=your-cloudflare-api-token

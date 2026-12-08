@@ -1,0 +1,18 @@
+name = "openai-workers-ai"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
+
+[ai]
+binding = "AI"
+
+[[kv_namespaces]]
+binding = "STATS_KV"
+id = "19977f5cc3c144ef94cc170209ec686c"
+
+[vars]
+DEFAULT_CHAT_MODEL = "@cf/google/gemma-4-26b-a4b-it"
+DEFAULT_EMBEDDING_MODEL = "@cf/baai/bge-m3"
+DEFAULT_IMAGE_MODEL = "@cf/black-forest-labs/flux-1-schnell"
+DEFAULT_AUDIO_MODEL = "@cf/openai/whisper-large-v3-turbo"
+DEFAULT_TTS_MODEL = "@cf/deepgram/aura-2-en"
