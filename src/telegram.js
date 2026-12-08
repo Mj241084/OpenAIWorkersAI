@@ -191,7 +191,8 @@ export async function sendPushNotification(env, entry) {
   if (!token || !env.STATS_KV) return;
 
   const cfg = await getTelegramConfig(env.STATS_KV);
-  if (!cfg.ownerChatId) return;
+  const targetChatId = env.TG_OWNER_ID ? Number(env.TG_OWNER_ID) : cfg.ownerChatId;
+  if (!targetChatId) return;
 
   const isErr = !(entry.status >= 200 && entry.status < 400 && !entry.error);
   if (cfg.notifyMode === "off") return;
@@ -215,7 +216,7 @@ export async function sendPushNotification(env, entry) {
   ].join("\n");
 
   await tgCall(token, "sendMessage", {
-    chat_id: cfg.ownerChatId,
+    chat_id: targetChatId,
     text,
     parse_mode: "HTML",
     disable_web_page_preview: true,
@@ -244,34 +245,38 @@ export async function handleTelegramWebhook(request, env) {
   const origin = new URL(request.url).origin;
   const cfg = await getTelegramConfig(env.STATS_KV);
 
+  const strictOwnerId = env.TG_OWNER_ID ? Number(env.TG_OWNER_ID) : null;
+
   // 1. Handle Slash Commands / Messages
   if (update.message) {
     const msg = update.message;
     const chatId = msg.chat?.id;
+    const userId = msg.from?.id;
     const text = (msg.text || "").trim();
 
-    if (!chatId) return new Response("ok");
+    if (!chatId || !userId) return new Response("ok");
 
-    // Register first user as owner, or allow re-claim via /auth <API_KEY>
-    if (!cfg.ownerChatId) {
-      cfg.ownerChatId = chatId;
-      await saveTelegramConfig(env.STATS_KV, cfg);
-    } else if (cfg.ownerChatId !== chatId) {
-      if (text === `/auth ${env.API_KEY}`) {
-        cfg.ownerChatId = chatId;
-        await saveTelegramConfig(env.STATS_KV, cfg);
+    if (strictOwnerId) {
+      if (userId !== strictOwnerId || chatId !== strictOwnerId) {
         await tgCall(token, "sendMessage", {
           chat_id: chatId,
-          text: "✅ مالکیت پنل تلگرام به شما منتقل شد.",
-        });
-      } else {
-        await tgCall(token, "sendMessage", {
-          chat_id: chatId,
-          text: "⛔ این ربات خصوصی است. برای اتصال، دستور <code>/auth API_KEY</code> را بفرستید.",
-          parse_mode: "HTML",
+          text: "⛔ این ربات کاملاً خصوصی است و فقط برای مالک مجاز کار می‌کند.",
         });
         return new Response("ok");
       }
+      if (cfg.ownerChatId !== strictOwnerId) {
+        cfg.ownerChatId = strictOwnerId;
+        await saveTelegramConfig(env.STATS_KV, cfg);
+      }
+    } else if (!cfg.ownerChatId) {
+      cfg.ownerChatId = chatId;
+      await saveTelegramConfig(env.STATS_KV, cfg);
+    } else if (cfg.ownerChatId !== chatId) {
+      await tgCall(token, "sendMessage", {
+        chat_id: chatId,
+        text: "⛔ این ربات خصوصی است.",
+      });
+      return new Response("ok");
     }
 
     const cmd = text.split(/\s+/)[0].toLowerCase();
@@ -319,10 +324,15 @@ export async function handleTelegramWebhook(request, env) {
   if (update.callback_query) {
     const cq = update.callback_query;
     const chatId = cq.message?.chat?.id;
+    const userId = cq.from?.id;
     const messageId = cq.message?.message_id;
     const data = cq.data || "";
 
-    if (!chatId || (cfg.ownerChatId && cfg.ownerChatId !== chatId)) {
+    const unauthorized = strictOwnerId
+      ? userId !== strictOwnerId || chatId !== strictOwnerId
+      : !chatId || (cfg.ownerChatId && cfg.ownerChatId !== chatId);
+
+    if (unauthorized) {
       await tgCall(token, "answerCallbackQuery", {
         callback_query_id: cq.id,
         text: "⛔ دسترسی غیرمجاز",
