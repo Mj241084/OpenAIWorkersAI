@@ -726,17 +726,41 @@ async function handleImageGeneration(request, env, ctx, origin) {
 
 async function handleAudioTranscription(request, env, ctx, origin) {
   const t0 = Date.now();
+  let model = env.DEFAULT_AUDIO_MODEL || "@cf/openai/whisper-large-v3-turbo";
   try {
     const form = await request.formData();
     const file = form.get("file");
     const reqModel = form.get("model");
     if (!file) return errorResponse("Multipart 'file' is required.", 400, "invalid_request_error", origin);
 
-    const model = resolveModel(reqModel, env.DEFAULT_AUDIO_MODEL || "@cf/openai/whisper-large-v3-turbo");
+    model = resolveModel(reqModel, model);
+    const language = form.get("language");
+    const prompt = form.get("prompt");
+    const task = form.get("task");
     const buf = await file.arrayBuffer();
-    const aiResult = await env.AI.run(model, {
-      audio: arrayBufferToBase64(buf),
-    });
+
+    let aiInput;
+    if (model.includes("deepgram")) {
+      aiInput = {
+        audio: {
+          body: new Response(buf).body,
+          contentType: file.type || "audio/mpeg",
+        },
+        ...(language ? { language: String(language) } : { detect_language: true }),
+        smart_format: true,
+      };
+    } else if (model === "@cf/openai/whisper") {
+      aiInput = { audio: Array.from(new Uint8Array(buf)) };
+    } else {
+      aiInput = {
+        audio: arrayBufferToBase64(buf),
+        ...(language ? { language: String(language) } : {}),
+        ...(prompt ? { initial_prompt: String(prompt) } : {}),
+        ...(task ? { task: String(task) } : {}),
+      };
+    }
+
+    const aiResult = await env.AI.run(model, aiInput);
     const latencyMs = Date.now() - t0;
 
     const text = aiResult?.text || aiResult?.results?.channels?.[0]?.alternatives?.[0]?.transcript || "";
@@ -754,7 +778,7 @@ async function handleAudioTranscription(request, env, ctx, origin) {
     logAndNotify(ctx, env, {
       timestamp: t0,
       endpoint: "/v1/audio/transcriptions",
-      model: env.DEFAULT_AUDIO_MODEL || "@cf/openai/whisper-large-v3-turbo",
+      model,
       status: 500,
       latencyMs,
       error: err?.message || String(err),
